@@ -1,5 +1,5 @@
 /* Pago Seguro — service worker: app disponible offline */
-const CACHE = "pago-seguro-v2";
+const CACHE = "pago-seguro-v3";
 const ASSETS = [
   "./",
   "./index.html",
@@ -22,17 +22,32 @@ self.addEventListener("activate", (e) => {
   self.clients.claim();
 });
 
-// Cache-first con actualización en segundo plano (stale-while-revalidate).
-// También cachea en runtime las fuentes de Google Fonts tras la primera carga online.
+// Navegación (abrir la app): red primero, caché solo si no hay internet.
+// Así cada actualización publicada llega de inmediato.
+// Demás recursos (fuentes, íconos): caché primero con revalidación en segundo plano.
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
+
+  if (e.request.mode === "navigate") {
+    e.respondWith(
+      fetch(e.request)
+        .then((res) => {
+          const clone = res.clone();
+          e.waitUntil(caches.open(CACHE).then((c) => c.put(e.request, clone)));
+          return res;
+        })
+        .catch(() => caches.match(e.request).then((c) => c || caches.match("./index.html")))
+    );
+    return;
+  }
+
   e.respondWith(
     caches.match(e.request).then((cached) => {
       const fresh = fetch(e.request)
         .then((res) => {
           if (res && res.status === 200 && (res.type === "basic" || res.type === "cors")) {
             const clone = res.clone();
-            caches.open(CACHE).then((c) => c.put(e.request, clone));
+            e.waitUntil(caches.open(CACHE).then((c) => c.put(e.request, clone)));
           }
           return res;
         })

@@ -535,17 +535,15 @@ const DIAS_L = ["D","L","M","X","J","V","S"];
 function defaults(){
   return {
     config: {
-      ingreso: 2225,
-      fijos: 695,
-      metaAhorro: 150,
-      presupuestos: { comida:500, transporte:150, salidas:375, ia:150, otros:100 },
-      deuda: { nombre:"Compañera de trabajo", total:1000, cuota:300 },
+      ingreso: 0,
+      fijos: 0,
+      metaAhorro: 0,
+      presupuestos: { comida:0, transporte:0, salidas:0, ia:0, otros:0 },
+      deuda: { nombre:"", total:0, cuota:0 },
     },
     gastos: [],          // {id, fecha:"YYYY-MM-DD", monto, cat, desc}
     ingresos: [],        // {id, fecha, monto, tipo, desc} — gratificación, CTS, utilidades…
-    pagosDeuda: [        // {id, fecha, monto}
-      { id:"seed-1", fecha:"2026-05-30", monto:300 }
-    ],
+    pagosDeuda: [],      // {id, fecha, monto}
   };
 }
 let state = load();
@@ -814,6 +812,12 @@ function renderHoy(){
   const gastadoHoy = m.gastos.filter(g => g.fecha === isoLocal(hoy())).reduce((a,g) => a + g.monto, 0);
   const porDia = Math.max(0, m.restante / diasRest);
 
+  // primera vez: sin presupuestos configurados → guiar a Ajustes
+  if(m.presuTotal === 0 && state.config.ingreso === 0){
+    $("hoy-monto").innerHTML = `<span class="sol">S/</span>—`;
+    $("hoy-sub").innerHTML = `Primero configura tu ingreso y presupuestos.`;
+    $("hoy-semaforo").innerHTML = `<button class="btn mini" onclick="setView('ajustes')" style="margin-top:12px">⚙ Ir a Ajustes</button>`;
+  } else {
   $("hoy-monto").innerHTML = `<span class="sol">S/</span>${Math.floor(porDia).toLocaleString("es-PE")}<span style="font-size:.45em;color:var(--muted)">.${String(Math.round(porDia*100)%100).padStart(2,"0")}</span>`;
   $("hoy-sub").innerHTML = m.restante >= 0
     ? `Quedan <b>${fmt(m.restante,0)}</b> para <b>${diasRest} día${diasRest!==1?"s":""}</b>${gastadoHoy>0 ? ` · hoy llevas <b>${fmt(gastadoHoy,0)}</b>` : ""}`
@@ -822,6 +826,7 @@ function renderHoy(){
   const sem = semaforoGlobal(m);
   const txt = { verde:"Tranquilo · vas bien", amarillo:"Cuidado · baja el ritmo", rojo:"PARA · presupuesto en rojo" };
   $("hoy-semaforo").innerHTML = `<span class="semaforo s-${sem.nivel}"><span class="dot"></span>${txt[sem.nivel]}</span>`;
+  }
 
   // últimos movimientos (6) — gastos e ingresos mezclados
   const ult = [
@@ -971,7 +976,19 @@ function renderPanel(){
 function renderDeuda(){
   const cfg = state.config;
   const di = deudaInfo();
-  $("deuda-nombre").textContent = cfg.deuda.nombre;
+  $("deuda-nombre").textContent = cfg.deuda.nombre || "sin registrar";
+  if(di.total === 0){
+    $("deuda-saldo").textContent = "S/ 0";
+    $("deuda-saldo").classList.remove("pagado");
+    $("deuda-pf").style.width = "0%";
+    $("deuda-pagado").textContent = "Pagado: S/ 0";
+    $("deuda-total").textContent = "Total: S/ 0";
+    $("deuda-cuota-lbl").textContent = "S/ 0";
+    $("card-pago-deuda").style.display = "none";
+    $("deuda-proy").innerHTML = `¿Tienes una deuda? Regístrala en <b style="color:var(--cream)">Ajustes ⚙</b> para hacerle seguimiento.`;
+    $("deuda-pagos").innerHTML = `<div class="vacio">Sin pagos registrados.</div>`;
+    return;
+  }
   $("deuda-saldo").textContent = di.saldo > 0 ? fmt(di.saldo,0) : "¡PAGADA! 🎉";
   $("deuda-saldo").classList.toggle("pagado", di.saldo === 0);
   $("deuda-pf").style.width = Math.min(di.pagado/di.total*100, 100) + "%";
@@ -1163,7 +1180,6 @@ $("in-import").addEventListener("change", e => {
 $("btn-reset").addEventListener("click", () => {
   if(confirm("⚠ Esto borra TODOS tus gastos, pagos y ajustes de este dispositivo. ¿Seguro?")){
     state = defaults();
-    state.pagosDeuda = []; // reinicio total, sin seed
     save(); toast("Datos borrados"); render();
   }
 });
